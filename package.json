@@ -1,0 +1,13 @@
+{
+  "name": "xgrow",
+  "version": "1.0.0",
+  "description": "Telegram bot that drafts X (Twitter) posts with Google Gemini, on a single Cloudflare Worker",
+  "private": true,
+  "type": "module",
+  "license": "MIT",
+  "engines": { "node": ">=20" },
+  "scripts": {
+    "test": "node test.mjs",
+    "deploy": "npx wrangler@4 deploy"
+  }
+}
