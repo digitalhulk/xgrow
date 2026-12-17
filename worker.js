@@ -13,6 +13,7 @@ const CONFIG = {
     "a myth versus reality point", "what I would do differently"],
 };
 const GEMINI_MODEL = "gemini-flash-latest";
+const GEMINI_FALLBACK_MODEL = "gemini-flash-lite-latest"; // jab upar wala slow ya down ho
 const ACTIVE_START_HOUR_IST = 8;  // is ghante se drafts shuru (IST)
 const ACTIVE_END_HOUR_IST = 22;   // is ghante se band (IST). 24/7 ke liye 0 aur 24
 // =================================================================================
@@ -49,15 +50,25 @@ async function say(env, chatId, text) {
   try { await tg(env, "sendMessage", { chat_id: chatId, text }); } catch (e) { logError("say", e, env); }
 }
 
+// waitUntil gets ~30s after the response, so both attempts must fit in that.
 async function gemini(env, parts) {
-  const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent`, {
+  const tries = [[GEMINI_MODEL, 10000], [GEMINI_FALLBACK_MODEL, 8000], [GEMINI_FALLBACK_MODEL, 8000]];
+  let last;
+  for (const [model, ms] of tries) {
+    try { return await callGemini(env, parts, model, ms); } catch (e) { logError(model, e, env); last = e; }
+  }
+  throw last;
+}
+
+async function callGemini(env, parts, model, ms) {
+  const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
     method: "POST",
     headers: { "content-type": "application/json", "x-goog-api-key": env.GEMINI_API_KEY },
     body: JSON.stringify({
       contents: [{ role: "user", parts }],
-      generationConfig: { responseMimeType: "application/json" },
+      generationConfig: { responseMimeType: "application/json", thinkingConfig: { thinkingLevel: "low" } },
     }),
-    signal: AbortSignal.timeout(20000),
+    signal: AbortSignal.timeout(ms),
   });
   if (!r.ok) throw new Error(`Gemini HTTP ${r.status}`);
   const data = await r.json();
@@ -185,7 +196,7 @@ async function handle(update, env) {
   if (cmd === "/post") return draft(env, chatId, "Write a fresh post on one of the topics.");
   if (cmd) return say(env, chatId, HELP);
   if (msg.photo?.length) return photoDraft(env, chatId, msg);
-  if (text) return draft(env, chatId, `Turn this rough thought into a polished post, using only what it says:\n${text}`);
+  if (text) return draft(env, chatId, `Turn this rough thought into a polished post, using only what it says. Do not add clients, people, causes or outcomes that are not in it:\n${text}`);
   return say(env, chatId, HELP);
 }
 
